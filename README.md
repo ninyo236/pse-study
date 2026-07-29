@@ -1,1 +1,1 @@
-# pse-study
+# pse 자체 학습기록
