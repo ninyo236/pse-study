@@ -1,0 +1,9 @@
+# NGCC-PCC CTEA 파이썬 모듈화 프레임워크 — 의존 패키지
+# (버전 고정 안 함 — 이 머신의 anaconda3 환경에 이미 전부 설치돼 있음을 확인함)
+numpy
+scipy
+pandas
+scikit-learn
+pywin32   # Aspen Plus COM 자동화 (simulator_interface.py)
+pytest
+ipykernel  # VS Code "Run Cell"(# %%) / Jupyter 인터랙티브 창용 (explore.py 참고)
