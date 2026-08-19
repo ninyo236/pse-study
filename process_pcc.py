@@ -3,14 +3,31 @@
 대상: Park et al. (2024) Sec 2.2, Fig.2, Table 4-6. 30 wt% MEA, 흡수탑+탈기탑+
 린/리치 HX+펌프+쿨러 구성.
 
-⚠️ 구현 상태 (2026-08-18 세션): 흐름도를 **구성하는 코드**까지 완성. 실제 Aspen
-Plus를 라이브로 띄워 흡수탑/탈기탑(MEA-CO2 반응화학 포함)을 수렴시키는 튜닝은
-이번 세션에서 하지 않았다 — `simulator_interface.py`가 참조하는 것과 동일한 이유로,
-반응평형/반응속도론이 걸린 RadFrac 컬럼은 원래 여러 차례 시행착오가 필요한 영역
-(과거 DWSIM 시도에서도 같은 지점에서 막혔던 기록이 `CTEA_Paper_Module_Index.md`
-§3에 남아 있음). 이 파일의 `_NODE` 경로 상수와 블록 스펙 딕셔너리는 다음 라이브
-세션에서 실제 Aspen Plus GUI로 흐름도를 한 번 손으로 그려보면서 정확한 노드 경로로
-교정하는 것을 전제로 작성됐다.
+⚠️ 구현 상태 (2026-08-19 세션 — 방향 전환, 자세한 내용은
+`SESSION_LOG_2026-08-19_aspen_headless.md` 참고):
+    2026-08-18 세션까지는 "바닥부터 흐름도를 코드로 조립"하는 접근이었으나,
+    실제로는 `simulator_interface.AspenPlusInterface.new()`가 빈 문서만 만들
+    뿐 블록/스트림을 실제로 생성·연결하는 COM 호출이 이 프로젝트 어디에도
+    없어서 애초에 실행 자체가 불가능한 상태였다 (KeyError로 즉시 실패).
+
+    2026-08-19 세션에 이 머신의 Aspen Plus V14 설치본에 포함된 **AspenTech
+    공식 예제**(경로는 `SESSION_LOG_2026-08-19_aspen_headless.md` 참고,
+    `ENRTL-RK_Rate_Based_MEA_Model.bkp`)를 대신 베이스로
+    채택했다 — 흡수탑+탈기탑+MEA rate-based 반응화학이 이미 구성되어 있고,
+    원본 조건 그대로는 headless(GUI 없이) 재실행 시 전 블록 정상 수렴함을
+    확인함. 아래 `_NODE`는 이 예제의 **실측 확인된** 블록/스트림 이름 기준으로
+    갱신했다 (기존 `ABS-01`/`STR-01`/`FLUEGAS-IN` 등은 이 예제엔 존재하지
+    않는 이름이었음 — 논문 Fig.2 흐름도를 코드로 새로 그린 게 아니라 이
+    예제를 참고용으로 딴 것이므로 실제 명칭이 다름).
+
+    **아직 안 풀린 것**: 이 예제의 배가스 조성을 논문 Table 5 값으로 바꾸는
+    것만으로도 흡수탑/탈기탑이 "경고"~"에러" 수준에서 수렴하지 못했다 (전체
+    한번에 이동 830초 후 ABSORBER/STRIPPER=경고, PUMP 등 4개=에러 / 절반만
+    이동 109초 후 ABSORBER=에러로 오히려 악화 — Broyden 재순환 솔버가 시작
+    점에 따라 다른 방향으로 튀는 비선형 패턴, 단순히 "더 작은 스텝"으로
+    해결되는 유형이 아님). 유량 스케일업(725 kg/s)은 아직 시도조차 못 했음.
+    다음 세션 우선순위는 로그 문서의 "다음 시도" 절 참고 — Wegstein 방식
+    전환, tear stream 초기 추정치 수동 리셋, 흡수탑만 먼저 단독 수렴 등.
 
 공개 API (다른 모듈 — 특히 `bayesian_optimizer.py` — 가 쓰는 진입점):
     - `evaluate_design(design_vars) -> (kpis: dict, feasible: bool)`
@@ -47,28 +64,49 @@ class PCCDesignVariables:
 
 
 # ---------------------------------------------------------------------------
-# Aspen Tree 노드 경로 (⚠️ 라이브 세션에서 재확인 필요 — 상단 docstring 참고)
+# Aspen Tree 노드 경로 — AspenTech 공식 예제(ENRTL-RK_Rate_Based_MEA_Model.bkp)
+# 기준. 2026-08-19 headless 실측으로 ✅확인/❌미확인 표시 (상단 docstring 참고).
 # ---------------------------------------------------------------------------
 
 _NODE = {
-    "fluegas_massflow": r"\Data\Streams\FLUEGAS-IN\Input\TOTFLOW\MIXED",
-    "fluegas_pressure": r"\Data\Streams\FLUEGAS-IN\Input\PRES\MIXED",
-    "fluegas_temperature": r"\Data\Streams\FLUEGAS-IN\Input\TEMP\MIXED",
-    "lean_amine_massflow": r"\Data\Streams\LEAN-COMBINED\Input\TOTFLOW\MIXED",
-    "lean_amine_pressure": r"\Data\Streams\LEAN-COMBINED\Input\PRES\MIXED",
-    "lean_amine_temperature": r"\Data\Streams\LEAN-COMBINED\Input\TEMP\MIXED",
-    "absorber_pressure": r"\Data\Blocks\ABS-01\Input\PRES1\1",
-    "absorber_stages": r"\Data\Blocks\ABS-01\Input\NSTAGE",
-    "stripper_pressure": r"\Data\Blocks\STR-01\Input\PRES1\1",
-    "stripper_stages": r"\Data\Blocks\STR-01\Input\NSTAGE",
-    "stripper_feed_stage": r"\Data\Blocks\STR-01\Input\FEED_STAGE\LEAN-RICH-HOT",
-    "stripper_distillate_rate": r"\Data\Blocks\STR-01\Input\D:F",
-    "stripper_condenser_temp": r"\Data\Blocks\STR-01\Input\TEMP\1",
-    "reboiler_duty_output": r"\Data\Blocks\STR-01\Output\REB_DUTY",
-    "reboiler_temp_output": r"\Data\Blocks\STR-01\Output\BOTTOM_TEMP",
-    "co2_captured_massflow": r"\Data\Streams\STR-OVERHEAD-VAPOR\Output\MASSFLOW\MIXED\CO2",
-    "co2_product_purity": r"\Data\Streams\STR-OVERHEAD-VAPOR\Output\MASSFRAC\MIXED\CO2",
-    "treated_gas_co2_massflow": r"\Data\Streams\ABS-TREATED-GAS\Output\MASSFLOW\MIXED\CO2",
+    # ✅ 확인됨 (원본 예제 값과 실측 대조 완료: 72.0 kg/hr, 1.00449 bar, 48.01 C)
+    "fluegas_massflow": r"\Data\Streams\FLUEGAS\Input\TOTFLOW\MIXED",
+    "fluegas_pressure": r"\Data\Streams\FLUEGAS\Input\PRES\MIXED",
+    "fluegas_temperature": r"\Data\Streams\FLUEGAS\Input\TEMP\MIXED",
+    # ✅ 확인됨 — 조성 입력 시 반드시 이 BASIS를 먼저 'MOLE-FRAC'/'MASS-FRAC'
+    # 등으로 세팅해야 함 (원본 예제는 'MASS-FRAC'로 저장돼 있었음 — 논문 Table 5는
+    # 몰분율이므로 바꿔야 함. 안 바꾸고 몰분율 숫자를 그대로 넣으면 다른 조성으로
+    # 해석되어 흡수탑/탈기탑이 크게 발산함 — 2026-08-19 세션에서 실제로 겪은 함정).
+    "fluegas_composition_basis": r"\Data\Streams\FLUEGAS\Input\BASIS\MIXED",
+    "fluegas_composition": r"\Data\Streams\FLUEGAS\Input\FLOW\MIXED",  # + \<comp>
+
+    # ❌ 미확인 — LEANIN 스트림도 FLUEGAS와 같은 서브트리 구조일 것으로 추정되나
+    # 실측 대조는 아직 안 함.
+    "lean_amine_massflow": r"\Data\Streams\LEANIN\Input\TOTFLOW\MIXED",
+    "lean_amine_pressure": r"\Data\Streams\LEANIN\Input\PRES\MIXED",
+    "lean_amine_temperature": r"\Data\Streams\LEANIN\Input\TEMP\MIXED",
+
+    # ❌ 미확인 — 블록 이름(ABSORBER/STRIPPER)은 실측 확인됐으나, 이 Input
+    # 파라미터 경로들은 아직 실측 대조 안 함 (원본 예제 컬럼 사양을 아직 안 건드림).
+    "absorber_pressure": r"\Data\Blocks\ABSORBER\Input\PRES1\1",
+    "absorber_stages": r"\Data\Blocks\ABSORBER\Input\NSTAGE",
+    "stripper_pressure": r"\Data\Blocks\STRIPPER\Input\PRES1\1",
+    "stripper_stages": r"\Data\Blocks\STRIPPER\Input\NSTAGE",
+    "stripper_distillate_rate": r"\Data\Blocks\STRIPPER\Input\D:F",
+    "stripper_condenser_temp": r"\Data\Blocks\STRIPPER\Input\TEMP\1",
+
+    # ✅ 확인됨 — GUI Results 탭 값(리보일러 119.697 C / 7.048 kW, 응축기
+    # -3.41161 kW)과 headless 스크립트 조회값이 정확히 일치함을 실측 대조 완료.
+    "reboiler_duty_output": r"\Data\Blocks\STRIPPER\Output\REB_DUTY",
+    "reboiler_temp_output": r"\Data\Blocks\STRIPPER\Output\BOTTOM_TEMP",
+    "condenser_duty_output": r"\Data\Blocks\STRIPPER\Output\COND_DUTY",
+
+    # ✅ 확인됨 — CO2OUT 순도(0.994185)와 GASOUT CO2 유량(1.67474 kg/hr)
+    # 둘 다 실측 조회 성공. ❌ 다만 `MASSFLOW\MIXED\CO2`(CO2OUT 쪽)와
+    # `TOTFLOW\MIXED`(Output 총유량)는 시도 안 했거나 조회 실패(None) —
+    # 총유량 Output 노드의 정확한 태그명은 아직 못 찾음.
+    "co2_product_purity": r"\Data\Streams\CO2OUT\Output\MASSFRAC\MIXED\CO2",
+    "treated_gas_co2_massflow": r"\Data\Streams\GASOUT\Output\MASSFLOW\MIXED\CO2",
 }
 
 

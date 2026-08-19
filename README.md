@@ -14,5 +14,7 @@ Park, Mun, Park, Lee (2024), *J. Clean. Prod.* 434, 139887 (NGCC 연계 습식
 - 논문 절 ↔ 코드 매핑: [`CTEA_Paper_Module_Index.md`](CTEA_Paper_Module_Index.md)
   (일부 파일명은 이전 DWSIM 세션 기록이라 현재 구조와 다를 수 있음 — 자세한
   내용은 위 PDF 참고)
+- Aspen Plus headless 수렴 탐색 기록(진행 중, 미완):
+  [`SESSION_LOG_2026-08-19_aspen_headless.md`](SESSION_LOG_2026-08-19_aspen_headless.md)
 - 실행: `pip install -r requirements.txt` 후 `python main.py --mode cost-only`
   (Aspen Plus 없이도 항상 끝까지 도는 경로)
